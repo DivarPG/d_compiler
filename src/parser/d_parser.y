@@ -14,12 +14,11 @@
 %token NULL_LITERAL
 %token ID
 
-%token ISTRING_BEGIN ISTRING_TEXT ISTRING_END
-%token INTERP_BEGIN INTERP_END
+%token TO_TEXT
 
 %right '=' ADD_ASSIGN SUB_ASSIGN MUL_ASSIGN DIV_ASSIGN
 %left '<' '>' LE GE EQ NE
-%left '+' '-'
+%left '+' '-' '~'
 %left '*' '/'
 %precedence UNIMINUS NOT
 %precedence '.' '(' '['
@@ -192,6 +191,7 @@ expr:
     | expr '-' expr
     | expr '*' expr
     | expr '/' expr
+    | expr '~' expr
     | '-' expr %prec UNIMINUS
     | '!' expr %prec NOT
     | operand
@@ -222,7 +222,7 @@ primary_expr:
     | '(' expr ')'
     | '[' expr_list_e ']'
     | new_expr
-    | interpolated_string
+    | TO_TEXT '(' expr ')'
     ;
 
 expr_e:
@@ -324,19 +324,4 @@ module_name: ID
            | module_name '.' ID
            ;
 
-/*-------------------INTERPOLATION-------------------*/
-interpolated_string: ISTRING_BEGIN interpolated_parts_e ISTRING_END
-                   ;
-
-interpolated_parts_e: /* EMPTY */
-                    | interpolated_parts
-                    ;
-
-interpolated_parts: interpolated_part
-                  | interpolated_parts interpolated_part
-                  ;
-
-interpolated_part: ISTRING_TEXT
-                 | INTERP_BEGIN expr INTERP_END
-                 ;
 %%
