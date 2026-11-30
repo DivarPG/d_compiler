@@ -131,16 +131,16 @@ break_stmt:
 type:
     base_type
     | ID
-    | base_array_type
+    | array_type
     | type_or_expr
     ;
 
-base_array_type:
+array_type:
     base_type '[' ']'
     | base_type '[' expr ']'
     | ID '[' ']'
-    | base_array_type '[' expr ']'
-    | base_array_type '[' ']'
+    | array_type '[' expr ']'
+    | array_type '[' ']'
     | type_or_expr '[' ']'
     ;
 
@@ -156,9 +156,20 @@ base_type:
     | BOOL
     ;
 
+/*-------------------VAR DECL-------------------*/
+
 var_decl:
-    type ID
-    | type ID '=' expr
+    type var_decl_list
+    ;
+
+var_decl_list:
+    var
+    | var_decl_list ',' var
+    ;
+
+var:
+    ID
+    | ID '=' expr
     ;
 
 /*-------------------EXPR-------------------*/
