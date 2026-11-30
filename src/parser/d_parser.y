@@ -136,12 +136,15 @@ type:
     ;
 
 array_type:
-    base_type '[' ']'
-    | base_type '[' expr ']'
+    base_type dim
     | ID '[' ']'
-    | array_type '[' expr ']'
-    | array_type '[' ']'
     | type_or_expr '[' ']'
+    | array_type dim
+    ;
+
+dim:
+    '[' ']'
+    | '[' expr ']'
     ;
 
 type_or_expr:
