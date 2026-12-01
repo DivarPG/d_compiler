@@ -90,11 +90,6 @@ stmt:
     | var_decl ';'
     | expr ';'
     | return_stmt
-    | enum_decl
-    | function_decl
-    | function_def
-    | class_decl
-    | import_decl
     ;
 
 return_stmt: RETURN ';'
@@ -137,25 +132,17 @@ break_stmt:
 /*-------------------TYPE-------------------*/
 type:
     base_type
-    | ID
     | array_type
     | type_or_expr
     ;
 
 array_type:
-    base_type dim
-    | ID '[' ']'
-    | type_or_expr '[' ']'
-    | array_type dim
-    ;
-
-dim:
-    '[' ']'
-    | '[' expr ']'
+    base_type '[' expr ']'
+    | array_type '[' expr ']'
     ;
 
 type_or_expr:
-      ID '[' expr ']'
+      ID
     | type_or_expr '[' expr ']'
     ;
 
@@ -184,7 +171,20 @@ var:
 
 /*-------------------EXPR-------------------*/
 expr:
-    expr '=' expr
+    INT_LITERAL
+    | CHAR_LITERAL
+    | STRING_LITERAL
+    | TRUE_LITERAL
+    | FALSE_LITERAL
+    | NULL_LITERAL
+    | type_or_expr
+    | THIS
+    | SUPER
+    | '(' expr ')'
+    | '[' expr_list_e ']'
+    | new_expr
+    | TO_TEXT '(' expr ')'
+    | expr '=' expr
     | expr ADD_ASSIGN expr
     | expr SUB_ASSIGN expr
     | expr MUL_ASSIGN expr
@@ -200,37 +200,20 @@ expr:
     | expr '*' expr
     | expr '/' expr
     | expr '~' expr
+    | ID '(' expr_list_e ')'
+    | expr '.' ID '(' expr_list_e ')'
+    | expr '.' ID
+    | expr_arr_access
     | '-' expr %prec UNIMINUS
     | '!' expr %prec NOT
-    | operand
     ;
 
-operand:
-    primary_expr
-    | postfix_expr
-    ;
-
-postfix_expr:
-    operand '(' expr_list_e ')'
-    | operand '.' ID
-    | postfix_expr '[' expr ']'
-    ;
-
-primary_expr:
-    INT_LITERAL
-    | CHAR_LITERAL
-    | STRING_LITERAL
-    | TRUE_LITERAL
-    | FALSE_LITERAL
-    | NULL_LITERAL
-    | ID
-    | type_or_expr
-    | THIS
-    | SUPER
-    | '(' expr ')'
-    | '[' expr_list_e ']'
-    | new_expr
-    | TO_TEXT '(' expr ')'
+expr_arr_access:
+    ID '(' expr_list_e ')' '[' expr ']'
+    | expr '.' ID '(' expr_list_e ')' '[' expr ']'
+    | expr '.' ID '[' expr ']'
+    | '(' expr ')' '[' expr ']'
+    | expr_arr_access '[' expr ']'
     ;
 
 expr_e:
@@ -310,9 +293,6 @@ member_decl : var_decl ';'
             | constructor_def
             | destructor_def
             | override_method_def
-            | enum_decl
-            | class_decl
-            | import_decl
             ;
 
 static_member_decl: var_decl ';'
