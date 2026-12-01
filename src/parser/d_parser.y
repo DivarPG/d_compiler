@@ -177,14 +177,7 @@ var:
 
 /*-------------------EXPR-------------------*/
 expr:
-    INT_LITERAL
-    | CHAR_LITERAL
-    | STRING_LITERAL
-    | ID
-    | TRUE_LITERAL
-    | FALSE_LITERAL
-    | NULL_LITERAL
-    | expr '=' expr
+    expr '=' expr
     | expr ADD_ASSIGN expr
     | expr SUB_ASSIGN expr
     | expr MUL_ASSIGN expr
@@ -201,20 +194,35 @@ expr:
     | expr '/' expr
     | '-' expr %prec UNIMINUS
     | '!' expr %prec NOT
-    | '[' expr_list_e ']' arr_indices_list_e
-    | type_or_expr
-    | THIS
-    | SUPER
-    | '(' expr ')' arr_indices_list_e
-    | expr '(' expr_list_e ')' arr_indices_list_e
-    | expr '.' ID arr_indices_list_e
-    | new_expr
-    | interpolated_string
+    | operand
     ;
 
-arr_indices_list_e:
-    /*EMPTY*/
-    | arr_indices_list_e '[' expr ']'
+operand:
+    ID
+    | type_or_expr
+    | postfix_expr
+    ;
+
+postfix_expr:
+    primary_expr
+    | operand '(' expr_list_e ')'
+    | operand '.' ID
+    | postfix_expr '[' expr ']'
+    ;
+
+primary_expr:
+    INT_LITERAL
+    | CHAR_LITERAL
+    | STRING_LITERAL
+    | TRUE_LITERAL
+    | FALSE_LITERAL
+    | NULL_LITERAL
+    | THIS
+    | SUPER
+    | '(' expr ')'
+    | '[' expr_list_e ']'
+    | new_expr
+    | interpolated_string
     ;
 
 expr_e:
