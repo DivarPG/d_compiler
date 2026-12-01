@@ -206,9 +206,7 @@ expr:
     ;
 
 operand:
-    ID
-    | type_or_expr
-    | primary_expr
+    primary_expr
     | postfix_expr
     ;
 
@@ -225,6 +223,8 @@ primary_expr:
     | TRUE_LITERAL
     | FALSE_LITERAL
     | NULL_LITERAL
+    | ID
+    | type_or_expr
     | THIS
     | SUPER
     | '(' expr ')'
