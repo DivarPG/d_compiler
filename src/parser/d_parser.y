@@ -40,9 +40,11 @@ global_decl_list:
 global_decl:
     function_decl
     | function_def
+    | var_decl ';'
     | class_decl
     | enum_decl
     | import_decl
+    | ';'
     ;
 
 /*-------------------ENUM-------------------*/
@@ -88,6 +90,11 @@ stmt:
     | var_decl ';'
     | expr ';'
     | return_stmt
+    | enum_decl
+    | function_decl
+    | function_def
+    | class_decl
+    | import_decl
     ;
 
 return_stmt: RETURN ';'
@@ -294,6 +301,7 @@ class_member: member_decl
             | STATIC visibility '{' class_member_list_e '}'
             | visibility STATIC ':'
             | visibility STATIC '{' class_member_list_e '}'
+            | ';'
             ;
 
 member_decl : var_decl ';'
@@ -302,6 +310,9 @@ member_decl : var_decl ';'
             | constructor_def
             | destructor_def
             | override_method_def
+            | enum_decl
+            | class_decl
+            | import_decl
             ;
 
 static_member_decl: var_decl ';'
