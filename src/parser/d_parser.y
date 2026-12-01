@@ -208,12 +208,12 @@ expr:
 operand:
     ID
     | type_or_expr
+    | primary_expr
     | postfix_expr
     ;
 
 postfix_expr:
-    primary_expr
-    | operand '(' expr_list_e ')'
+    operand '(' expr_list_e ')'
     | operand '.' ID
     | postfix_expr '[' expr ']'
     ;
