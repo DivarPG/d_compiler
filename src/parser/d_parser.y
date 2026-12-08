@@ -5,7 +5,7 @@
 %token IF ELSE
 %token WHILE DO FOR
 %token CONTINUE BREAK RETURN
-%token TRUE FALSE NULL
+%token TRUE FALSE 
 %token NEW THIS SUPER
 
 %token INT_LITERAL
