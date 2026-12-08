@@ -26,13 +26,11 @@ bool resolve_html_code(const std::string& sym_name, std::string& result_str);
 
 void printIdentifier(const char* identifier);
 void printIntegerLiteral(const char* literal);
-void printFloatLiteral(const char* literal);
 
 void printTypeDefinitionKeyword(const char* keyword);
 void printModificatorKeyword(const char* keyword);
 void printMembersDeclarationKeyword(const char* keyword);
 void printControlStructureKeyword(const char* keyword);
-void printInheritKeyword(const char* keyword);
 void printObjectDefinitionKeyword(const char* keyword);
 void printContextKeyword(const char* keyword);
 void printConstantKeyword(const char* keyword);
@@ -41,27 +39,26 @@ void printSyntaxToken(const char* token);
 
 std::string remove_underscore(const char* text);
 long long to_int(const char* text, int base = 10);
-double to_double(const char* text);
 void add_character_value(bool in_character, bool& char_found, bool& string_with_error, int line);
-
-std::string str = "";
-std::string comment = "";
-std::string string_buffer = "";
-int comment_depth = 0;
-std::vector<int> interp_depth_stack;
-bool string_with_error = false;
-bool char_found = false;
-int hex_digits = 0; int hex_high = 0;
 %}
 whitespace [ \t\f\v]
 decdigits [0-9][0-9_]*
 hexdigits [0-9a-fA-F][0-9a-fA-F_]*
 bindigits [01][01_]*
 intsuffix (L|u|U|Lu|LU|uL|UL)
-floatsuffix (f|F|L)?
-exponent [eE][+-]?[0-9][0-9_]*
 
 %%
+%{
+    std::string str = "";
+    std::string comment = "";
+    std::string string_buffer = "";
+    int comment_depth = 0;
+    std::vector<int> interp_depth_stack;
+    bool string_with_error = false;
+    bool char_found = false;
+    int hex_digits = 0; int hex_high = 0;
+%}
+
 "//" {
     comment.clear();
     comment.append(yytext);
@@ -369,9 +366,7 @@ i\" {
 }
 
 "bool" { printTypeDefinitionKeyword(yytext); }
-"short" { printTypeDefinitionKeyword(yytext); }
 "int" { printTypeDefinitionKeyword(yytext); }
-"long" { printTypeDefinitionKeyword(yytext); }
 
 "void" { printTypeDefinitionKeyword(yytext); }
 
@@ -391,9 +386,6 @@ i\" {
 
 "if" { printControlStructureKeyword(yytext); }
 "else" { printControlStructureKeyword(yytext); }
-"switch" { printControlStructureKeyword(yytext); }
-"case" { printControlStructureKeyword(yytext); }
-"default" { printControlStructureKeyword(yytext); }
 
 "while" { printControlStructureKeyword(yytext); }
 "do" { printControlStructureKeyword(yytext); }
@@ -412,42 +404,20 @@ i\" {
 "this" { printObjectDefinitionKeyword(yytext); }
 "super" { printObjectDefinitionKeyword(yytext); }
 
-"is" { printOperator(yytext); }
-"typeid" { printOperator(yytext); }
-"typeof" { printOperator(yytext); }
-
-"..." { printOperator(yytext); }
-".." { printOperator(yytext); }
 "." { printSyntaxToken(yytext); }
 
 "/=" { printOperator(yytext); }
 "/" { printOperator(yytext); }
 
-"&&" { printOperator(yytext); }
-"&=" { printOperator(yytext); }
-"&" { printOperator(yytext); }
-
-"||" { printOperator(yytext); }
-"|=" { printOperator(yytext); }
-"|" { printOperator(yytext); }
-
-"--" { printOperator(yytext); }
 "-=" { printOperator(yytext); }
 "-" { printOperator(yytext); }
 
-"++" { printOperator(yytext); }
 "+=" { printOperator(yytext); }
 "+" { printOperator(yytext); }
 
-"<<=" { printOperator(yytext); }
-"<<" { printOperator(yytext); }
 "<=" { printOperator(yytext); }
 "<" { printOperator(yytext); }
 
-">>>=" { printOperator(yytext); }
-">>=" { printOperator(yytext); }
-">>>" { printOperator(yytext); }
-">>" { printOperator(yytext); }
 ">=" { printOperator(yytext); }
 ">" { printOperator(yytext); }
 
@@ -455,22 +425,10 @@ i\" {
 "!" { printOperator(yytext); }
 
 "==" { printOperator(yytext); }
-"=>" { printOperator(yytext); }
 "=" { printOperator(yytext); }
 
 "*=" { printOperator(yytext); }
 "*" { printOperator(yytext); }
-
-"%=" { printOperator(yytext); }
-"%" { printOperator(yytext); }
-
-"^^=" { printOperator(yytext); }
-"^=" { printOperator(yytext); }
-"^^" { printOperator(yytext); }
-"^" { printOperator(yytext); }
-
-"~=" { printOperator(yytext); }
-"~" { printOperator(yytext); }
 
 "(" { printOperator(yytext); }
 ")" { printOperator(yytext); }
@@ -483,17 +441,11 @@ i\" {
 ";" { printSyntaxToken(yytext); }
 ":" { printSyntaxToken(yytext); }
 
-"?" { printOperator(yytext); }
 "$" { printOperator(yytext); }
-"@" { printOperator(yytext); }
 
 [A-Za-z_][A-Za-z0-9_]* { printIdentifier(yytext); }
-0[xX]{hexdigits}(\.{hexdigits})?[pP][+-]?[0-9][0-9_]*{floatsuffix} { printFloatLiteral(yytext); }
 0[xX]{hexdigits}{intsuffix}? { printIntegerLiteral(yytext); }
 0[bB]{bindigits}{intsuffix}? { printIntegerLiteral(yytext); }
-{decdigits}\.{decdigits}{exponent}?{floatsuffix} { printFloatLiteral(yytext); }
-{decdigits}\.{floatsuffix}/[^.] { printFloatLiteral(yytext); }
-{decdigits}{exponent}{floatsuffix} { printFloatLiteral(yytext); }
 {decdigits}{intsuffix}? { printIntegerLiteral(yytext); }
 
 {whitespace}+  { std::cout << "+++Whitespace+++" << std::endl; }
@@ -543,11 +495,6 @@ std::string remove_underscore(const char* text) {
     std::string s(text);
     s.erase(std::remove(s.begin(), s.end(), '_'), s.end());
     return s;
-}
-
-double to_double(const char* text) {
-    std::string s = remove_underscore(text);
-    return atof(s.c_str());
 }
 
 bool is_valid_unicode(unsigned long ch) {
@@ -604,10 +551,6 @@ void printControlStructureKeyword(const char* keyword) {
     printf("[CONTROL STRUCTURE KEYWORD]: %s\n", keyword);
 }
 
-void printInheritKeyword(const char* keyword) {
-    printf("[INHERIT KEYWORD]: %s\n", keyword);
-}
-
 void printObjectDefinitionKeyword(const char* keyword) {
     printf("[OBJECT DEFINITION KEYWORD]: %s\n", keyword);
 }
@@ -638,7 +581,3 @@ void printIntegerLiteral(const char* literal)
     printf("[INT LITERAL]: %s\n", literal);
 }
 
-void printFloatLiteral(const char* literal)
-{
-    printf("[FLOAT LITERAL]: %s\n", literal);
-}
