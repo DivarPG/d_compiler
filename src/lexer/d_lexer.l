@@ -15,42 +15,23 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <string>
 #include <algorithm>
 #include <vector>
+#include <climits>
+#include <cerrno>
 #include <unordered_map>
+#include "d_parser.tab.hh"
 
 void append_utf8(std::string& s, unsigned long ch);
 bool is_valid_unicode(unsigned long ch);
 bool resolve_html_code(const std::string& sym_name, std::string& result_str);
-
-void printIdentifier(const char* identifier);
-void printIntegerLiteral(const char* literal);
-
-void printTypeDefinitionKeyword(const char* keyword);
-void printModificatorKeyword(const char* keyword);
-void printMembersDeclarationKeyword(const char* keyword);
-void printControlStructureKeyword(const char* keyword);
-void printObjectDefinitionKeyword(const char* keyword);
-void printContextKeyword(const char* keyword);
-void printConstantKeyword(const char* keyword);
-void printOperator(const char* oper);
-void printSyntaxToken(const char* token);
+bool parse_int_literal(const char* text, long long& out);
 
 std::string remove_underscore(const char* text);
 long long to_int(const char* text, int base = 10);
 void add_character_value(bool in_character, bool& char_found, bool& string_with_error, int line);
-%}
-whitespace [ \t\f\v]
-decdigits [0-9][0-9_]*
-hexdigits [0-9a-fA-F][0-9a-fA-F_]*
-bindigits [01][01_]*
-intsuffix (L|u|U|Lu|LU|uL|UL)
 
-%%
-%{
-    std::string str = "";
-    std::string comment = "";
+std::string str = "";
     std::string string_buffer = "";
     int comment_depth = 0;
     std::vector<int> interp_depth_stack;
@@ -58,81 +39,58 @@ intsuffix (L|u|U|Lu|LU|uL|UL)
     bool char_found = false;
     int hex_digits = 0; int hex_high = 0;
 %}
+whitespace [ \t\f\v]
+decdigits [0-9][0-9_]*
+hexdigits [0-9a-fA-F][0-9a-fA-F_]*
+bindigits [01][01_]*
+
+%%
 
 "//" {
-    comment.clear();
-    comment.append(yytext);
     yy_push_state(COMMENT);
 }
 
-<COMMENT>[^\r\n]+ {
-    comment.append(yytext);
-}
+<COMMENT>[^\r\n]+ {}
 
-<COMMENT>\r\n {
-    comment.append(yytext);
-    std::cout << "[COMMENT]: " << comment << std::endl;
-    comment.clear();
-    yy_pop_state();
-}
+<COMMENT>\r\n { yy_pop_state(); }
 
-<COMMENT>\r|\n {
-    comment.append(yytext);
-    std::cout << "[COMMENT]: " << comment << std::endl;
-    comment.clear();
-    yy_pop_state();
-}
+<COMMENT>\r|\n { yy_pop_state(); }
 
-<COMMENT><<EOF>> {
-    std::cout << "[COMMENT]: " << comment << std::endl;
-    comment.clear();
-    yy_pop_state();
-}
+<COMMENT><<EOF>> { yy_pop_state(); }
 
-"/*" {
-    comment.clear();
-    comment.append(yytext);
-    comment_depth = 1;
-    yy_push_state(ML_COMMENT);
-}
-<ML_COMMENT>"/*" {comment.append(yytext); ++comment_depth; }
+"/*" { comment_depth = 1; yy_push_state(ML_COMMENT); }
+
+<ML_COMMENT>"/*" { ++comment_depth; }
 <ML_COMMENT>"*/" {
-    comment.append(yytext);
     --comment_depth;
     if (comment_depth == 0) {
-        std::cout <<  "[COMMENT]: " << comment << std::endl;
-        comment.clear();
         yy_pop_state();
     }
 }
-<ML_COMMENT>\n {comment.append(yytext); }
-<ML_COMMENT>[^*\n]+ {comment.append(yytext); }
-<ML_COMMENT>"*" {comment.append(yytext); }
+<ML_COMMENT>\n {}
+<ML_COMMENT>[^*\n]+ {}
+<ML_COMMENT>"*" {}
 <ML_COMMENT><<EOF>> { std::cerr << "ERROR - unterminated /* */ comment\n"; return 1; }
 
-"/+" {
-    comment.clear();
-    comment.append(yytext);
-    comment_depth = 1;
-    yy_push_state(NESTED_COMMENT);
-}
-<NESTED_COMMENT>"/+" { comment.append(yytext); ++comment_depth; }
+"/+" { comment_depth = 1; yy_push_state(NESTED_COMMENT);}
+<NESTED_COMMENT>"/+" { ++comment_depth; }
 <NESTED_COMMENT>"+/" {
-    comment.append(yytext);
     --comment_depth;
     if (comment_depth == 0) {
-        std::cout <<  "[COMMENT]: " << comment << std::endl;
-        comment.clear();
         yy_pop_state();
     }
 }
-<NESTED_COMMENT>\n {comment.append(yytext); }
-<NESTED_COMMENT>[^+/\n]+ {comment.append(yytext); }
-<NESTED_COMMENT>"+" {comment.append(yytext); }
-<NESTED_COMMENT>"/" {comment.append(yytext); }
+<NESTED_COMMENT>\n {}
+<NESTED_COMMENT>[^+/\n]+ {}
+<NESTED_COMMENT>"+" {}
+<NESTED_COMMENT>"/" {}
 <NESTED_COMMENT><<EOF>> { std::cerr << "ERROR - unterminated /+ +/ comment\n"; return 1; }
 
-\" {string_with_error = false; yy_push_state(STRING); str="";}
+\" {
+    string_with_error = false;
+    yy_push_state(STRING);
+    str = "";
+}
 <STRING,STRING_INTERP,CHARACTER>\\\' { str.append(1, '\'');
                             add_character_value(YY_START == CHARACTER, char_found, string_with_error, yylineno);}
 <STRING,STRING_INTERP,CHARACTER>\\\? { str.append(1, '\?');
@@ -176,15 +134,15 @@ intsuffix (L|u|U|Lu|LU|uL|UL)
                                                     str.append(1, ch); }
 
 <STRING,STRING_INTERP,CHARACTER>\\u[0-9a-fA-F]{4} {
-  unsigned long ch = strtoul(yytext + 2, NULL, 16);
-  if (!is_valid_unicode(ch)) {
-      std::cerr << "ERROR - invalid code point: " << yytext << std::endl;
-      string_with_error = true;
-  }
-  else {
-      append_utf8(str, ch);
-      add_character_value(YY_START == CHARACTER, char_found, string_with_error, yylineno);
-  }
+    unsigned long ch = strtoul(yytext + 2, NULL, 16);
+    if (!is_valid_unicode(ch)) {
+        std::cerr << "ERROR - invalid code point: " << yytext << std::endl;
+        string_with_error = true;
+    }
+    else {
+        append_utf8(str, ch);
+        add_character_value(YY_START == CHARACTER, char_found, string_with_error, yylineno);
+    }
 }
 
 <STRING,STRING_INTERP,CHARACTER>\\U[0-9a-fA-F]{8} {
@@ -228,9 +186,11 @@ intsuffix (L|u|U|Lu|LU|uL|UL)
 <STRING>[^\n\r\\\"]+ { str.append(yytext); }
 
 <STRING>\" {
-    if(!string_with_error)
-        std::cout << "[STRING LITERAL]: " << str << std::endl;
     yy_pop_state();
+    if (!string_with_error) {
+        yylval.strLit = new std::string(str);
+        return STRING_LITERAL;
+    }
 }
 <STRING><<EOF>> {std::cerr << "ERROR - unclosed quote" << std::endl; string_with_error = true; yy_pop_state(); }
 
@@ -238,11 +198,12 @@ intsuffix (L|u|U|Lu|LU|uL|UL)
 <CHARACTER>[^'\\\n\r] { str.append(yytext);
                         add_character_value(YY_START == CHARACTER, char_found, string_with_error, yylineno);}
 <CHARACTER>\' {
-    if(!string_with_error && char_found)
-        std::cout << "[CHARACTER LITERAL]: " << str << std::endl;
+    yy_pop_state();
+    if(!string_with_error && char_found){
+        return CHAR_LITERAL;
+    }
     else if(!char_found)
         std::cerr << yylineno << ": ERROR - unterminated character constant" << std::endl;
-    yy_pop_state();
 }
 <CHARACTER>\n {std::cerr << "ERROR - EOL in character literal\n" << std::endl;
                 string_with_error = true; yy_pop_state();}
@@ -253,8 +214,8 @@ r\" { yy_push_state(WYSIWYG_DOUBLE); str.clear(); }
 <WYSIWYG_DOUBLE>[^\"\r\n]+ { str.append(yytext); }
 <WYSIWYG_DOUBLE>\r\n|\r|\n { str += '\n'; }
 <WYSIWYG_DOUBLE>\" {
-    std::cout << "[WYSIWYG STRING LITERAL]: " << str << std::endl;
     yy_pop_state();
+    return STRING_LITERAL;
 }
 <WYSIWYG_DOUBLE><<EOF>> { std::cerr << yylineno << ": ERROR - unclosed WYSIWYG string" << std::endl; yy_pop_state(); }
 
@@ -262,17 +223,8 @@ r\" { yy_push_state(WYSIWYG_DOUBLE); str.clear(); }
 <WYSIWYG_BACK>[^\`\r\n]+ { str.append(yytext); }
 <WYSIWYG_BACK>\r\n|\r|\n { str += '\n'; }
 <WYSIWYG_BACK>\` {
-    std::cout << "[WYSIWYG STRING LITERAL]: " << str << std::endl;
     yy_pop_state();
-}
-<WYSIWYG_BACK><<EOF>> { std::cerr << yylineno << ": ERROR - unclosed WYSIWYG string" << std::endl; yy_pop_state(); }
-
-\` { yy_push_state(WYSIWYG_BACK); str.clear(); }
-<WYSIWYG_BACK>[^\`\r\n]+ { str.append(yytext); }
-<WYSIWYG_BACK>\r\n|\r|\n { str += '\n'; }
-<WYSIWYG_BACK>\` {
-    std::cout << "[WYSIWYG STRING LITERAL]: " << str << std::endl;
-    yy_pop_state();
+    return STRING_LITERAL;
 }
 <WYSIWYG_BACK><<EOF>> { std::cerr << yylineno << ": ERROR - unclosed WYSIWYG string" << std::endl; yy_pop_state(); }
 
@@ -286,13 +238,14 @@ x\" { yy_push_state(HEX_STRING); str.clear(); string_with_error = false; hex_dig
         str += (char)(hex_high * 16 + digit);
 }
 <HEX_STRING>\" {
+    yy_pop_state();
     if (!string_with_error && hex_digits % 2 != 0) {
         std::cerr << yylineno << ": ERROR - odd number of hex digits in hex string" << std::endl;
         string_with_error = true;
     }
-    if (!string_with_error)
-        std::cout << "[HEX STRING LITERAL]: " << str << std::endl;
-    yy_pop_state();
+    if (!string_with_error){
+        return STRING_LITERAL;
+    }
 }
 <HEX_STRING>. {
     if (!string_with_error)
@@ -331,7 +284,7 @@ i\" {
 
 <INTERPOLATION>\( {
     ++interp_depth_stack.back();
-    printOperator(yytext);
+    //printOperator(yytext);
 }
 
 
@@ -341,7 +294,7 @@ i\" {
         std::cout << "[INTERPOLATION END]: )" << std::endl;
         yy_pop_state();
     } else {
-        printOperator(yytext);
+        //printOperator(yytext);
     }
 }
 
@@ -365,114 +318,123 @@ i\" {
     yy_pop_state();
 }
 
-"bool" { printTypeDefinitionKeyword(yytext); }
-"int" { printTypeDefinitionKeyword(yytext); }
+"bool" { return BOOL;}
+"int" { return INT;}
+"char" { return CHAR;}
+"string" {
+    std::cerr << "LEXER: STRING TYPE" << std::endl;
+    return STRING_TYPE;
+}
+"void" { return VOID;}
 
-"void" { printTypeDefinitionKeyword(yytext); }
+"class" { return CLASS;}
+"enum" { return ENUM;}
+"import" { return IMPORT; }
+"const" { return CONST; }
 
-"class" { printTypeDefinitionKeyword(yytext); }
-"enum" { printTypeDefinitionKeyword(yytext); }
+"abstract" {  }
+"override" { return OVERRIDE;}
+"private" { return PRIVATE;}
+"protected" { return PROTECTED;}
+"public" { return PUBLIC;}
+"static" { return STATIC;}
 
-"abstract" { printModificatorKeyword(yytext); }
-"final" { printModificatorKeyword(yytext); }
-"override" { printModificatorKeyword(yytext); }
-"private" { printModificatorKeyword(yytext); }
-"protected" { printModificatorKeyword(yytext); }
-"public" { printModificatorKeyword(yytext); }
-"static" { printModificatorKeyword(yytext); }
+"const" { return CONST;}
+"function" {  }
 
-"const" { printModificatorKeyword(yytext); }
-"function" { printMembersDeclarationKeyword(yytext); }
+"if" { return IF;}
+"else" { return ELSE;}
 
-"if" { printControlStructureKeyword(yytext); }
-"else" { printControlStructureKeyword(yytext); }
+"while" { return WHILE;}
+"do" { return DO;}
+"for" { return FOR;}
 
-"while" { printControlStructureKeyword(yytext); }
-"do" { printControlStructureKeyword(yytext); }
-"for" { printControlStructureKeyword(yytext); }
+"continue" { return CONTINUE;}
+"break" { return BREAK;}
+"return" { return RETURN;}
 
-"continue" { printControlStructureKeyword(yytext); }
-"break" { printControlStructureKeyword(yytext); }
-"goto" { printControlStructureKeyword(yytext); }
-"return" { printControlStructureKeyword(yytext); }
+"true" { yylval.boolLit = 1; return BOOL_LITERAL;}
+"false" { yylval.boolLit = 0; return BOOL_LITERAL;}
+"null" { return NULL_LITERAL;}
 
-"true" { printConstantKeyword(yytext); }
-"false" { printConstantKeyword(yytext); }
-"null" { printConstantKeyword(yytext); }
+"new" { return NEW;}
+"this" { return THIS;}
+"super" { return SUPER;}
 
-"new" { printObjectDefinitionKeyword(yytext); }
-"this" { printObjectDefinitionKeyword(yytext); }
-"super" { printObjectDefinitionKeyword(yytext); }
+"." { return yytext[0];}
 
-"." { printSyntaxToken(yytext); }
+"/=" { return DIV_ASSIGN;}
+"/" { return yytext[0];}
 
-"/=" { printOperator(yytext); }
-"/" { printOperator(yytext); }
+"-=" { return SUB_ASSIGN;}
+"-" { return yytext[0];}
 
-"-=" { printOperator(yytext); }
-"-" { printOperator(yytext); }
+"+=" { return ADD_ASSIGN;}
+"+" { return yytext[0];}
 
-"+=" { printOperator(yytext); }
-"+" { printOperator(yytext); }
+"<=" { return LE;}
+"<" { return yytext[0];}
 
-"<=" { printOperator(yytext); }
-"<" { printOperator(yytext); }
+">=" { return GE;}
+">" { return yytext[0];}
 
-">=" { printOperator(yytext); }
-">" { printOperator(yytext); }
+"!=" { return NE;}
+"!" { return yytext[0];}
 
-"!=" { printOperator(yytext); }
-"!" { printOperator(yytext); }
+"==" { return EQ;}
+"=" { return yytext[0];}
 
-"==" { printOperator(yytext); }
-"=" { printOperator(yytext); }
+"*=" { return MUL_ASSIGN;}
+"*" { return yytext[0];}
 
-"*=" { printOperator(yytext); }
-"*" { printOperator(yytext); }
+"(" { return yytext[0];}
+")" { return yytext[0];}
+"[" { return yytext[0];}
+"]" { return yytext[0];}
+"{" { return yytext[0];}
+"}" { return yytext[0];}
 
-"(" { printOperator(yytext); }
-")" { printOperator(yytext); }
-"[" { printOperator(yytext); }
-"]" { printOperator(yytext); }
-"{" { printOperator(yytext); }
-"}" { printOperator(yytext); }
+"," { return yytext[0];}
+";" { return yytext[0];}
+":" { return yytext[0];}
 
-"," { printSyntaxToken(yytext); }
-";" { printSyntaxToken(yytext); }
-":" { printSyntaxToken(yytext); }
+"~" { return yytext[0];}
+"$" { return yytext[0];}
 
-"$" { printOperator(yytext); }
+[A-Za-z_][A-Za-z0-9_]* {
+    yylval.identifier = new std::string(yytext, yyleng);
+    return ID;
+}
+0[xX]{hexdigits} {
+    long long v;
+    if (!parse_int_literal(yytext, v)) {
+        std::cerr << yylineno << ": ERROR - integer literal out of range: " << yytext << "\n";
+    }
+    yylval.intLit = (int)v;
+    return INT_LITERAL;
+}
+0[bB]{bindigits} {
+    long long v;
+    if (!parse_int_literal(yytext, v)) {
+        std::cerr << yylineno << ": ERROR - integer literal out of range: " << yytext << "\n";
+    }
+    yylval.intLit = (int)v;
+    return INT_LITERAL;
+}
+{decdigits} {
+    long long v;
+    if (!parse_int_literal(yytext, v)) {
+        std::cerr << yylineno << ": ERROR - integer literal out of range: " << yytext << "\n";
+    }
+    yylval.intLit = (int)v;
+    return INT_LITERAL;
+}
 
-[A-Za-z_][A-Za-z0-9_]* { printIdentifier(yytext); }
-0[xX]{hexdigits}{intsuffix}? { printIntegerLiteral(yytext); }
-0[bB]{bindigits}{intsuffix}? { printIntegerLiteral(yytext); }
-{decdigits}{intsuffix}? { printIntegerLiteral(yytext); }
-
-{whitespace}+  { std::cout << "+++Whitespace+++" << std::endl; }
-\r {}
-"\n" { std::cout<< std::endl << "------------------Newline------------------" << std::endl; }
+[ \t\n]+ {}
 
 <*>. { std::cerr << "Unexpected char \'" << yytext[0] << "\'"<< std::endl;}
 
 %%
-
-int main(int argc, char **argv)
-{
-    if(argc < 2)
-    {
-        printf("\nNot enough arguments. Please specify filename.\n");
-        return -1;
-    }
-    if((yyin = fopen(argv[1], "r")) == NULL)
-    {
-        printf("Cannot open file %s.\n", argv[1]);
-        return -1;
-    }
-    yyin = fopen(argv[1], "r");
-    yylex();
-    fclose(yyin);
-    return 0;
-}
 
 void add_character_value(bool in_character, bool& char_found, bool& string_with_error, int line)
 {
@@ -535,49 +497,18 @@ bool resolve_html_code(const std::string& sym_name, std::string& result_str) {
     return true;
 }
 
-void printTypeDefinitionKeyword(const char* keyword) {
-    printf("[TYPE DEFINITION KEYWORD]: %s\n", keyword);
+bool parse_int_literal(const char* text, long long& out) {
+    std::string s = remove_underscore(text);
+    int base = 10;
+    if (s.size() > 2 && s[0]=='0' && (s[1]=='x' || s[1]=='X')) {
+        base = 16;
+        s.erase(0, 2);
+    }
+    else if (s.size() > 2 && s[0]=='0' && (s[1]=='b' || s[1]=='B')) {
+        base = 2;
+        s.erase(0, 2);
+    }
+    errno = 0;
+    out = strtoll(s.c_str(), nullptr, base);
+    return errno != ERANGE && out <= INT_MAX;
 }
-
-void printModificatorKeyword(const char* keyword) {
-    printf("[MODIFICATOR DEFINITION KEYWORD]: %s\n", keyword);
-}
-
-void printMembersDeclarationKeyword(const char* keyword) {
-    printf("[MEMBER DECLARATION KEYWORD]: %s\n", keyword);
-}
-
-void printControlStructureKeyword(const char* keyword) {
-    printf("[CONTROL STRUCTURE KEYWORD]: %s\n", keyword);
-}
-
-void printObjectDefinitionKeyword(const char* keyword) {
-    printf("[OBJECT DEFINITION KEYWORD]: %s\n", keyword);
-}
-
-void printContextKeyword(const char* keyword) {
-    printf("[CONTEXT KEYWORD]: %s\n", keyword);
-}
-
-void printConstantKeyword(const char* keyword) {
-    printf("[CONSTANT KEYWORD]: %s\n", keyword);
-}
-
-void printOperator(const char* oper) {
-    printf("[OPERATOR]: %s\n", oper);
-}
-
-void printSyntaxToken(const char* token) {
-    printf("[SYNTAX TOKEN]: %s\n", token);
-}
-
-void printIdentifier(const char* identifier)
-{
-    printf("[ID]: %s\n", identifier);
-}
-
-void printIntegerLiteral(const char* literal)
-{
-    printf("[INT LITERAL]: %s\n", literal);
-}
-

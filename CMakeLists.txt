@@ -44,6 +44,9 @@ endif()
 add_executable(d_compiler
         ${FLEX_DLexer_OUTPUTS}
         ${BISON_DParser_OUTPUTS}
+        src/parser/tree_creators.cpp
+        src/parser/tree_dot_visual.cpp
+        src/parser/tree_nodes.hpp
 )
 
 if(TARGET bison_diagnostics)
@@ -52,6 +55,7 @@ endif()
 
 target_include_directories(d_compiler PRIVATE
         ${CMAKE_SOURCE_DIR}/src/lexer
+        ${CMAKE_SOURCE_DIR}/src/parser
         ${CMAKE_BINARY_DIR}/generated
 )
 
